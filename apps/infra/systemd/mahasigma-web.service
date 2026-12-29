@@ -1,0 +1,20 @@
+[Unit]
+Description=Mahasigma Web (SvelteKit + Bun)
+After=network.target
+
+[Service]
+Type=simple
+User=mahasigma
+Group=mahasigma
+WorkingDirectory=/opt/mahasigma/apps
+EnvironmentFile=/etc/mahasigma/web.env
+ExecStart=/usr/local/bin/bun ./build/index.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

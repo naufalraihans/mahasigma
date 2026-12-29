@@ -1,0 +1,14 @@
+{
+  "extends": "$app/tsconfig",
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  "compilerOptions": {
+    "strict": true,
+    "checkJs": false,
+    "types": ["bun", "$app/types"],
+    "paths": {
+      "#lib/*": ["./src/lib/*"]
+    }
+  },
+  "include": ["src/**/*.js", "src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts"],
+  "exclude": ["node_modules", "build", ".svelte-kit"]
+}

@@ -1,0 +1,61 @@
+{
+  "name": "mahasigma-apps",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "bun ./build/index.js",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit --runExternalCode",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@lucide/svelte": "1.30.0",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-bubble-menu": "3.35.3",
+    "@tiptap/extension-code-block-lowlight": "3.35.3",
+    "@tiptap/extension-drag-handle": "3.35.3",
+    "@tiptap/extension-highlight": "3.35.3",
+    "@tiptap/extension-image": "3.35.3",
+    "@tiptap/extension-list": "3.35.3",
+    "@tiptap/extension-mathematics": "3.35.3",
+    "@tiptap/extension-subscript": "3.35.3",
+    "@tiptap/extension-superscript": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/extension-table-of-contents": "3.35.3",
+    "@tiptap/extension-text-align": "3.35.3",
+    "@tiptap/extension-text-style": "3.35.3",
+    "@tiptap/extension-typography": "3.35.3",
+    "@tiptap/extension-unique-id": "3.35.3",
+    "@tiptap/extensions": "3.35.3",
+    "@tiptap/markdown": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/suggestion": "3.35.3",
+    "clsx": "2.1.1",
+    "katex": "0.17.0",
+    "lowlight": "3.3.0",
+    "lucide-svelte": "1.0.1",
+    "mermaid": "11.16.1",
+    "motion": "15.0.3",
+    "tailwind-merge": "3.6.0"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-bun": "1.0.3",
+    "@sveltejs/kit": "3.5.3",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/bun": "1.5.0",
+    "@sveltejs/ts-content-mapper": "0.2.1",
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

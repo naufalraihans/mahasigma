@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/v2.9.0/configuration-schema.json
+package: api
+output: internal/dto/oapi/openapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  # F4/F5 operations carry the f4/f5 tags in addition to user/admin. Keep the
+  # resource tags explicit so generic user/admin operations are not pulled in.
+  include-tags: [auth, user-profile, admin-users, lessons, universities, blog-reviews, packages-upload, f4, f5, pdf-tools]

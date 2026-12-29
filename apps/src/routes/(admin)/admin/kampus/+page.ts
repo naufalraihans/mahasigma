@@ -1,0 +1,14 @@
+import { listAdminUniversities } from '#lib/api/endpoints/admin-content.ts';
+import { adminLoadError } from '#lib/admin/helpers.ts';
+import { parsePagination } from '#lib/shared/pagination.ts';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ url, depends }) => {
+  depends('admin-content:universities');
+  const query = { ...parsePagination(url.searchParams), q: url.searchParams.get('q')?.trim() || undefined };
+  try {
+    return { query, result: await listAdminUniversities(query), errorMessage: null };
+  } catch (error) {
+    return { query, result: null, errorMessage: adminLoadError(error) };
+  }
+};

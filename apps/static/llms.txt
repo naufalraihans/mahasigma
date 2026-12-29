@@ -1,0 +1,19 @@
+# Mahasigma
+
+> Mahasigma adalah platform belajar dan tryout online untuk persiapan SNBT-UTBK siswa SMA di Indonesia, dengan materi belajar terstruktur, tryout terukur, analisis skor per subtes, informasi kampus, dan paket belajar.
+
+## Halaman utama
+
+- [Beranda](https://mahasigma.cloud/): ringkasan layanan, topik SNBT-UTBK, dan paket belajar pilihan.
+- [Tentang](https://mahasigma.cloud/about): profil Mahasigma serta kebijakan privasi, syarat dan ketentuan, dan kebijakan cookie.
+- [Materi Belajar](https://mahasigma.cloud/lessons): materi belajar yang dikelompokkan per kategori, subtes, dan bab.
+- [Kampus](https://mahasigma.cloud/kampus): daftar kampus beserta program studi dan informasi passing grade.
+- [Paket Tryout](https://mahasigma.cloud/shop): katalog paket belajar dengan masa akses dan jumlah tryout.
+- [Blog](https://mahasigma.cloud/blog): artikel, tips belajar, dan informasi seputar persiapan SNBT-UTBK serta dunia kampus.
+- [Testimoni](https://mahasigma.cloud/reviews): cerita dan pengalaman pengguna Mahasigma.
+
+## Catatan
+
+- Halaman publik di atas dapat diakses tanpa akun.
+- Area pengguna seperti dashboard, pengerjaan tryout, transaksi, dan profil memerlukan akun yang sudah terdaftar dan login.
+- Peta situs lengkap tersedia di https://mahasigma.cloud/sitemap.xml.

@@ -1,0 +1,5966 @@
+openapi: 3.1.0
+info:
+  title: Mahasigma API
+  version: 1.0.0
+  description: |
+    Kontrak API Mahasigma — platform belajar dan tryout online untuk siswa SMA (SNBT-UTBK).
+    Autentikasi memakai session cookie scs/v2 (`mahasigma_session`), bukan bearer/JWT.
+    Semua response error memakai envelope `ErrorResponse`; list besar memakai envelope
+    `{ data, meta }`. Sumber kebenaran bentuk request/response adalah file ini.
+servers:
+  - url: https://api.mahasigma.cloud
+    description: Production
+tags:
+  - name: public
+    description: Endpoint publik tanpa session
+  - name: auth
+    description: Register, login, login/daftar Google OAuth, verifikasi email, reset password, session
+  - name: user
+    description: Endpoint user login (role user atau admin)
+  - name: user-profile
+    description: Operasi profil user yang sudah verifikasi email
+  - name: admin
+    description: Endpoint admin (role admin)
+  - name: admin-users
+    description: Administrasi akun user dan role/status
+  - name: pdf-tools
+    description: Alat admin PDF ke Markdown (job konversi, aset privat, unduh ZIP impor)
+  - name: lessons
+    description: Endpoint hierarki lessons publik dan admin
+  - name: blog-reviews
+    description: Endpoint publik dan admin untuk artikel blog dan review
+  - name: packages-upload
+    description: Katalog paket, administrasi paket, dan upload gambar
+  - name: f4
+    description: Bank soal, manajemen tryout, attempt, dan hasil
+  - name: f5
+    description: Order, pembayaran DOKU, entitlement, webhook, dan dashboard
+  - name: webhook
+    description: Webhook payment gateway (DOKU)
+  - name: health
+    description: Health check
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: mahasigma_session
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AttemptIdPath:
+      name: attempt_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    QuestionIdPath:
+      name: question_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    OrderIdPath:
+      name: order_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    SlugPath:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+    CategoryPath:
+      name: category
+      in: path
+      required: true
+      schema:
+        type: string
+    SubtestPath:
+      name: subtest
+      in: path
+      required: true
+      schema:
+        type: string
+    ChapterPath:
+      name: chapter
+      in: path
+      required: true
+      schema:
+        type: string
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPageQuery:
+      name: per_page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    PdfAssetFilenamePath:
+      name: filename
+      in: path
+      required: true
+      description: Nama aset satu komponen (tanpa path); hanya png/jpg/jpeg/webp.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+  responses:
+    BadRequest:
+      description: BAD_REQUEST — request tidak valid secara sintaks/state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: UNAUTHORIZED — belum login atau session tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: FORBIDDEN — role tidak cukup atau paket tidak dimiliki
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: NOT_FOUND — resource tidak ditemukan atau bukan milik user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: CONFLICT — konflik state (duplikat, attempt final/expired, paket sudah punya)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: VALIDATION_ERROR — input gagal validasi
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: TOO_MANY_REQUESTS — rate limit terlampaui
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: INTERNAL_ERROR — kesalahan internal server
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PaymentGatewayError:
+      description: PAYMENT_GATEWAY_ERROR — gagal membuat transaksi atau cek status ke DOKU
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: PAYLOAD_TOO_LARGE — ukuran body/berkas melebihi batas
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: PDF_TOOLS_UNAVAILABLE — fitur PDF tools nonaktif atau belum dikonfigurasi
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+    PageMeta:
+      type: object
+      required: [page, per_page, total, total_pages]
+      properties:
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    HealthStatus:
+      type: object
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        db:
+          type: string
+          enum: [ok, down]
+        time:
+          type: string
+          format: date-time
+    WebhookResponse:
+      type: object
+      required: [received]
+      properties:
+        received:
+          type: boolean
+    Role:
+      type: string
+      enum: [user, admin]
+    Degree:
+      type: string
+      enum: [S1, D3, D4]
+    QuestionType:
+      type: string
+      enum: [single_choice, multi_choice, true_false, short_text]
+    QuestionStatus:
+      type: string
+      enum: [draft, ready]
+    AttemptStatus:
+      type: string
+      enum: [in_progress, submitted, expired]
+    OrderStatus:
+      type: string
+      enum: [pending, paid, expired, failed, canceled]
+    PostStatus:
+      type: string
+      enum: [draft, published]
+    TryoutStatus:
+      type: string
+      enum: [draft, published]
+    PackageStatus:
+      type: string
+      enum: [draft, active, archived]
+    RegisterRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        name:
+          type: string
+          minLength: 1
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+        password:
+          type: string
+          minLength: 8
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+    VerifyEmailResponse:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+    SentResponse:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+    ResetPasswordResponse:
+      type: object
+      required: [reset]
+      properties:
+        reset:
+          type: boolean
+    User:
+      type: object
+      required: [id, email, name, role, is_active, email_verified_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        email_verified_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    UserSummary:
+      type: object
+      required: [id, email, name, role, is_active, email_verified_at, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        email_verified_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    UserSummaryPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    LessonCategory:
+      type: object
+      required: [id, slug, name, description, order_index]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonSubtest:
+      type: object
+      required: [id, slug, name, description, order_index]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonSubtestRef:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+    LessonCategoryRef:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+    LessonChapterSummary:
+      type: object
+      required: [id, slug, title, order_index]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        order_index:
+          type: integer
+    LessonChapterDetail:
+      type: object
+      required: [id, slug, title, content, order_index, subtest, category]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        order_index:
+          type: integer
+        subtest:
+          $ref: '#/components/schemas/LessonSubtestRef'
+        category:
+          $ref: '#/components/schemas/LessonCategoryRef'
+    LessonCategoryList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonCategory'
+    LessonSubtestList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonSubtest'
+    LessonChapterSummaryList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonChapterSummary'
+    Major:
+      type: object
+      required: [id, name, degree, description, passing_grade]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        degree:
+          $ref: '#/components/schemas/Degree'
+        description:
+          type: [string, 'null']
+        passing_grade:
+          type: [number, 'null']
+    University:
+      type: object
+      required: [id, slug, name, short_name, city, province, logo_url, website_url, description]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+    UniversityDetail:
+      type: object
+      required: [id, slug, name, short_name, city, province, logo_url, website_url, description, majors]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        majors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Major'
+    UniversityPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/University'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    BlogPostSummary:
+      type: object
+      required: [id, slug, title, excerpt, cover_image_url, published_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, 'null']
+        cover_image_url:
+          type: [string, 'null']
+        published_at:
+          type: [string, 'null']
+          format: date-time
+    BlogPostDetail:
+      type: object
+      required: [id, slug, title, excerpt, content, cover_image_url, author_name, published_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, 'null']
+        content:
+          type: string
+        cover_image_url:
+          type: [string, 'null']
+        author_name:
+          type: string
+        published_at:
+          type: [string, 'null']
+          format: date-time
+    BlogPostSummaryPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlogPostSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    Review:
+      type: object
+      required: [id, author_name, author_school, rating, content, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        author_name:
+          type: string
+        author_school:
+          type: [string, 'null']
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        content:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ReviewPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PackageTryoutRef:
+      type: object
+      required: [id, slug, title, is_free]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        is_free:
+          type: boolean
+    Package:
+      type: object
+      required: [id, slug, name, description, price, original_price, duration_days, cover_image_url, tryout_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+        original_price:
+          type: [integer, 'null']
+        duration_days:
+          type: integer
+        cover_image_url:
+          type: [string, 'null']
+        tryout_count:
+          type: integer
+    PackageDetail:
+      type: object
+      required: [id, slug, name, description, price, original_price, duration_days, cover_image_url, tryout_count, tryouts]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+        original_price:
+          type: [integer, 'null']
+        duration_days:
+          type: integer
+        cover_image_url:
+          type: [string, 'null']
+        tryout_count:
+          type: integer
+        tryouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageTryoutRef'
+    PackagePage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Package'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TryoutRef:
+      type: object
+      required: [id, slug, title]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+    AttemptSummary:
+      type: object
+      required: [id, tryout_id, tryout_slug, tryout_title, status, score, correct_count, total_questions, started_at, submitted_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tryout_id:
+          type: integer
+          format: int64
+        tryout_slug:
+          type: string
+        tryout_title:
+          type: string
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        score:
+          type: [number, 'null']
+        correct_count:
+          type: [integer, 'null']
+        total_questions:
+          type: [integer, 'null']
+        started_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: [string, 'null']
+          format: date-time
+    TryoutAccess:
+      type: object
+      required: [id, slug, title, description, duration_minutes, is_free, has_access, last_attempt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          description: Total durasi (menit) yang disinkronkan dari jumlah durasi subtest. Draft tanpa subtest dapat bernilai 0.
+        is_free:
+          type: boolean
+        has_access:
+          type: boolean
+        last_attempt:
+          anyOf:
+            - $ref: '#/components/schemas/AttemptSummary'
+            - type: 'null'
+    TryoutAccessList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TryoutAccess'
+    TryoutUserDetail:
+      type: object
+      required: [id, slug, title, description, duration_minutes, is_free, has_access, active_attempt_id, attempts, subtests]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          description: Total durasi (menit) yang disinkronkan dari jumlah durasi subtest. Tryout published selalu memiliki subtest sehingga nilainya sama dengan jumlah durasi subtest.
+        is_free:
+          type: boolean
+        has_access:
+          type: boolean
+        active_attempt_id:
+          type: [integer, 'null']
+          format: int64
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptSummary'
+        subtests:
+          type: array
+          description: Daftar subtest terurut sesuai konfigurasi tryout (tanpa data jawaban).
+          items:
+            $ref: '#/components/schemas/TryoutSubtestPublic'
+    AttemptOption:
+      type: object
+      required: [id, label, content]
+      properties:
+        id:
+          type: integer
+          format: int64
+        label:
+          type: string
+        content:
+          type: string
+    AttemptQuestion:
+      type: object
+      description: Active attempt question from the immutable start snapshot. Answer keys, explanations, and correctness fields are intentionally omitted.
+      required: [id, subtest, type, order_index, stem, options]
+      properties:
+        id:
+          type: integer
+          format: int64
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        order_index:
+          type: integer
+        stem:
+          type: string
+        options:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/AttemptOption'
+    AttemptAnswer:
+      type: object
+      required: [question_id, answer]
+      properties:
+        question_id:
+          type: integer
+          format: int64
+        answer:
+          type: array
+          items:
+            type: string
+    AttemptSubtestStatus:
+      type: string
+      enum: [pending, in_progress, completed, expired]
+    AttemptSubtest:
+      type: object
+      description: Snapshot subtest milik attempt dengan timer independen. started_at/expires_at/ended_at null selama belum dimulai/selesai.
+      required: [subtest, order_index, duration_minutes, status, started_at, expires_at, ended_at, question_count]
+      properties:
+        subtest:
+          type: string
+        order_index:
+          type: integer
+        duration_minutes:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AttemptSubtestStatus'
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        question_count:
+          type: integer
+    AttemptObject:
+      type: object
+      description: |
+        In-progress attempts expose only the immutable snapshot without keys and only questions/answers
+        belonging to the active in_progress subtest (empty while paused between subtests). Final attempts
+        contain summary fields and empty questions/answers arrays. expires_at adalah deadline global
+        attempt (legacy); untuk attempt mode subtest nilainya null dan deadline ada di subtests[].expires_at.
+        current_subtest berisi nama subtest in_progress atau null saat jeda antar-subtest/selesai.
+      required: [id, tryout, status, started_at, expires_at, server_time, duration_minutes, total_questions, current_subtest, subtests, questions, answers, score, correct_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tryout:
+          $ref: '#/components/schemas/TryoutRef'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        started_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: Deadline global attempt (legacy). Null untuk attempt mode subtest karena timer per subtest.
+        server_time:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        total_questions:
+          type: integer
+        current_subtest:
+          type: [string, 'null']
+          description: Nama subtest yang sedang in_progress; null saat attempt jeda antar-subtest atau sudah final.
+        subtests:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptSubtest'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptQuestion'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptAnswer'
+        score:
+          type: [number, 'null']
+        correct_count:
+          type: [integer, 'null']
+    AnswerUpdateRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 200
+    AnswerSaved:
+      type: object
+      required: [question_id, answered_at, updated_at, server_time, expires_at, status, current_subtest, subtest_expires_at]
+      properties:
+        question_id:
+          type: integer
+          format: int64
+        answered_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        server_time:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: Deadline global attempt (legacy); null untuk attempt mode subtest.
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        current_subtest:
+          type: [string, 'null']
+          description: Nama subtest aktif saat jawaban disimpan; null untuk attempt legacy.
+        subtest_expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: Deadline subtest aktif (termasuk grace 30 detik); null untuk attempt legacy.
+    AttemptResult:
+      type: object
+      description: Final score only. Answer keys and explanations are available through review after finalization.
+      required: [attempt_id, tryout, status, score, correct_count, total_questions, started_at, submitted_at, score_breakdown]
+      properties:
+        attempt_id:
+          type: integer
+          format: int64
+        tryout:
+          $ref: '#/components/schemas/TryoutRef'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        score:
+          type: number
+        correct_count:
+          type: integer
+        total_questions:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: [string, 'null']
+          format: date-time
+        score_breakdown:
+          type: object
+          description: Map subtest -> {score, correct, total, weight} plus "_total".
+          additionalProperties: true
+    ReviewOption:
+      type: object
+      required: [id, label, content, is_correct]
+      properties:
+        id:
+          type: integer
+          format: int64
+        label:
+          type: string
+        content:
+          type: string
+        is_correct:
+          type: boolean
+    ReviewItem:
+      type: object
+      required: [question_id, subtest, type, stem, options, user_answer, correct_answer, is_correct, explanation, score]
+      properties:
+        question_id:
+          type: integer
+          format: int64
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        stem:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewOption'
+        user_answer:
+          type: array
+          items:
+            type: string
+        correct_answer:
+          type: array
+          items:
+            type: string
+        is_correct:
+          type: boolean
+        explanation:
+          type: [string, 'null']
+        score:
+          type: number
+    AttemptReview:
+      type: object
+      required: [attempt_id, tryout, status, score, items]
+      properties:
+        attempt_id:
+          type: integer
+          format: int64
+        tryout:
+          $ref: '#/components/schemas/TryoutRef'
+        status:
+          $ref: '#/components/schemas/AttemptStatus'
+        score:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+    AttemptSummaryPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    SubtestScore:
+      type: object
+      required: [subtest, average_score, correct, total]
+      properties:
+        subtest:
+          type: string
+        average_score:
+          type: number
+        correct:
+          type: integer
+        total:
+          type: integer
+    Entitlement:
+      type: object
+      required: [id, user_id, package_id, order_id, granted_at, expires_at, revoked_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        package_id:
+          type: integer
+          format: int64
+        order_id:
+          type: [integer, 'null']
+          format: int64
+        granted_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+    UserDashboard:
+      type: object
+      description: |
+        `subtest_scores` diagregasi dari attempt final (`submitted`/`expired`) per subtest:
+        `average_score = ROUND(AVG(per-attempt subtest score), 2)`, `correct = SUM(correct)`,
+        `total = SUM(total)`, urut `subtest ASC`; array kosong bila belum ada attempt final.
+      required: [attempts_total, best_score, attempts, active_entitlements, subtest_scores]
+      properties:
+        attempts_total:
+          type: integer
+        best_score:
+          type: [number, 'null']
+        attempts:
+          type: array
+          description: Maksimal 5 attempt terbaru.
+          items:
+            $ref: '#/components/schemas/AttemptSummary'
+        active_entitlements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entitlement'
+        subtest_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtestScore'
+    CreateOrderRequest:
+      type: object
+      required: [package_id]
+      properties:
+        package_id:
+          type: integer
+          format: int64
+    OrderPackageRef:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+    Order:
+      type: object
+      required: [id, order_code, status, amount, package, payment_token, payment_url, created_at, payment_expires_at, paid_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        amount:
+          type: integer
+        package:
+          $ref: '#/components/schemas/OrderPackageRef'
+        payment_token:
+          type: [string, 'null']
+          description: Token pembayaran dari DOKU Checkout (`response.payment.token_id`).
+        payment_url:
+          type: [string, 'null']
+          description: URL halaman checkout DOKU (`response.payment.url`).
+        created_at:
+          type: string
+          format: date-time
+        payment_expires_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+    OrderSummary:
+      type: object
+      required: [id, order_code, status, amount, package, created_at, payment_expires_at, paid_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        amount:
+          type: integer
+        package:
+          $ref: '#/components/schemas/OrderPackageRef'
+        created_at:
+          type: string
+          format: date-time
+        payment_expires_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+    OrderDetail:
+      type: object
+      required: [id, order_code, status, amount, package, payment_token, payment_url, created_at, payment_expires_at, paid_at, entitlement]
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        amount:
+          type: integer
+        package:
+          $ref: '#/components/schemas/OrderPackageRef'
+        payment_token:
+          type: [string, 'null']
+          description: Token pembayaran dari DOKU Checkout (`response.payment.token_id`).
+        payment_url:
+          type: [string, 'null']
+          description: URL halaman checkout DOKU (`response.payment.url`).
+        created_at:
+          type: string
+          format: date-time
+        payment_expires_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        entitlement:
+          anyOf:
+            - $ref: '#/components/schemas/Entitlement'
+            - type: 'null'
+    OrderPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    EntitlementPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entitlement'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AdminDashboard:
+      type: object
+      required: [users_total, tryouts_total, questions_total, orders_paid_total, revenue_total, pending_orders]
+      properties:
+        users_total:
+          type: integer
+        tryouts_total:
+          type: integer
+        questions_total:
+          type: integer
+        orders_paid_total:
+          type: integer
+        revenue_total:
+          type: integer
+          format: int64
+        pending_orders:
+          type: integer
+    AdminUserUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+    LessonCategoryInput:
+      type: object
+      required: [slug, name, order_index]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonCategoryUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonCategoryAdmin:
+      type: object
+      required: [id, slug, name, description, order_index, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LessonCategoryAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonCategoryAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    LessonSubtestInput:
+      type: object
+      required: [category_id, slug, name, order_index]
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonSubtestUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+    LessonSubtestAdmin:
+      type: object
+      required: [id, category_id, slug, name, description, order_index, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        category_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        order_index:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LessonSubtestAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonSubtestAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ChapterInput:
+      type: object
+      required: [subtest_id, slug, title, content, order_index, is_published]
+      properties:
+        subtest_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        order_index:
+          type: integer
+        is_published:
+          type: boolean
+    ChapterUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        subtest_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        order_index:
+          type: integer
+        is_published:
+          type: boolean
+    ChapterAdmin:
+      type: object
+      required: [id, subtest_id, slug, title, content, order_index, is_published, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        subtest_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        order_index:
+          type: integer
+        is_published:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChapterAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    UniversityInput:
+      type: object
+      additionalProperties: false
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+    UniversityUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+    UniversityAdmin:
+      type: object
+      required: [id, slug, name, short_name, city, province, logo_url, website_url, description, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MajorInput:
+      type: object
+      additionalProperties: false
+      required: [name, degree]
+      properties:
+        name:
+          type: string
+        degree:
+          $ref: '#/components/schemas/Degree'
+        description:
+          type: [string, 'null']
+        passing_grade:
+          type: [number, 'null']
+    MajorUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+        degree:
+          $ref: '#/components/schemas/Degree'
+        description:
+          type: [string, 'null']
+        passing_grade:
+          type: [number, 'null']
+    MajorAdmin:
+      type: object
+      required: [id, university_id, name, degree, description, passing_grade, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        university_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        degree:
+          $ref: '#/components/schemas/Degree'
+        description:
+          type: [string, 'null']
+        passing_grade:
+          type: [number, 'null']
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    UniversityAdminDetail:
+      type: object
+      required: [id, slug, name, short_name, city, province, logo_url, website_url, description, created_at, updated_at, majors]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        province:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        website_url:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        majors:
+          type: array
+          items:
+            $ref: '#/components/schemas/MajorAdmin'
+    UniversityAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UniversityAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PostInput:
+      type: object
+      required: [slug, title, content, status]
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, 'null']
+        content:
+          type: string
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PostStatus'
+        published_at:
+          type: [string, 'null']
+          format: date-time
+    PostUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, 'null']
+        content:
+          type: string
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PostStatus'
+        published_at:
+          type: [string, 'null']
+          format: date-time
+    PostAdmin:
+      type: object
+      required: [id, author_id, author_name, slug, title, excerpt, content, cover_image_url, status, published_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        author_id:
+          type: integer
+          format: int64
+        author_name:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: [string, 'null']
+        content:
+          type: string
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PostStatus'
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PostAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ReviewInput:
+      type: object
+      required: [author_name, rating, content, is_published]
+      properties:
+        user_id:
+          type: [integer, 'null']
+          format: int64
+        author_name:
+          type: string
+        author_school:
+          type: [string, 'null']
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        content:
+          type: string
+        is_published:
+          type: boolean
+    ReviewUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        user_id:
+          type: [integer, 'null']
+          format: int64
+        author_name:
+          type: string
+        author_school:
+          type: [string, 'null']
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        content:
+          type: string
+        is_published:
+          type: boolean
+    ReviewAdmin:
+      type: object
+      required: [id, user_id, author_name, author_school, rating, content, is_published, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: [integer, 'null']
+          format: int64
+        author_name:
+          type: string
+        author_school:
+          type: [string, 'null']
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        content:
+          type: string
+        is_published:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ReviewAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PackageInput:
+      type: object
+      additionalProperties: false
+      required: [slug, name, price, duration_days, status]
+      properties:
+        slug:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        original_price:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+          description: Jika tidak null, nilainya harus >= price.
+        duration_days:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+    PackageUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        slug:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        original_price:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+          description: Jika tidak null, nilainya harus >= price setelah PATCH diterapkan.
+        duration_days:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+    PackageAdmin:
+      type: object
+      required: [id, slug, name, description, price, original_price, duration_days, cover_image_url, status, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+        original_price:
+          type: [integer, 'null']
+        duration_days:
+          type: integer
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PackageAdminDetail:
+      type: object
+      required: [id, slug, name, description, price, original_price, duration_days, cover_image_url, status, created_at, updated_at, tryouts]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        price:
+          type: integer
+        original_price:
+          type: [integer, 'null']
+        duration_days:
+          type: integer
+        cover_image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        tryouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageTryoutRef'
+    PackageAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PackageTryoutsInput:
+      type: object
+      additionalProperties: false
+      required: [tryout_ids]
+      properties:
+        tryout_ids:
+          type: array
+          uniqueItems: true
+          description: Set ID tryout. Urutan input diabaikan.
+          items:
+            type: integer
+            format: int64
+    TryoutInput:
+      type: object
+      additionalProperties: false
+      required: [slug, title, is_free, status]
+      properties:
+        slug:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: |
+            Opsional untuk kompatibilitas lama; UI dan klien baru tidak perlu mengirim field ini.
+            Bila dihilangkan, draft baru disimpan dengan duration_minutes = 0 (belum diatur).
+            Nilai positif hanya menjadi nilai awal draft sebelum subtest dikonfigurasi; setelah
+            daftar subtest diisi lewat PUT /v1/admin/tryouts/{id}/subtests, duration_minutes
+            selalu disinkronkan ke jumlah durasi subtest. Nilai negatif atau di atas 2147483647
+            ditolak 422.
+        is_free:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TryoutStatus'
+    TryoutUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: |
+            Warisan kompatibilitas lama; UI tidak mengirim field ini. Hanya boleh diubah bila
+            tryout belum memiliki subtest (0 diperbolehkan untuk draft); jika sudah ada subtest,
+            server membalas 422 karena durasi dihitung dari total durasi subtest. Nilai negatif
+            atau di atas 2147483647 ditolak 422.
+        is_free:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TryoutStatus'
+    TryoutQuestionItem:
+      type: object
+      required: [id, subtest, type, status, order_index]
+      properties:
+        id:
+          type: integer
+          format: int64
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        status:
+          $ref: '#/components/schemas/QuestionStatus'
+        order_index:
+          type: integer
+    TryoutAdmin:
+      type: object
+      required: [id, slug, title, description, duration_minutes, is_free, status, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          description: Total durasi (menit). Bernilai 0 untuk draft yang belum memiliki subtest; setelah subtest dikonfigurasi nilainya sama dengan jumlah durasi subtest.
+        is_free:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TryoutStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TryoutSubtestPublic:
+      type: object
+      required: [name, duration_minutes, order_index]
+      properties:
+        name:
+          type: string
+        duration_minutes:
+          type: integer
+        order_index:
+          type: integer
+    TryoutSubtest:
+      type: object
+      required: [id, name, duration_minutes, order_index, question_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        duration_minutes:
+          type: integer
+        order_index:
+          type: integer
+        question_count:
+          type: integer
+    TryoutSubtestInput:
+      type: object
+      additionalProperties: false
+      required: [name, duration_minutes]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    TryoutSubtestsInput:
+      type: object
+      additionalProperties: false
+      required: [subtests]
+      properties:
+        subtests:
+          type: array
+          maxItems: 50
+          description: Urutan array menjadi order_index. Array kosong menghapus konfigurasi subtest pada tryout draft dan mempertahankan duration_minutes draft saat ini.
+          items:
+            $ref: '#/components/schemas/TryoutSubtestInput'
+    TryoutAdminDetail:
+      type: object
+      required: [id, slug, title, description, duration_minutes, is_free, status, created_at, updated_at, questions, subtests]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        duration_minutes:
+          type: integer
+          description: Total durasi (menit). Bernilai 0 untuk draft yang belum memiliki subtest; setelah subtest dikonfigurasi nilainya sama dengan jumlah durasi subtest.
+        is_free:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TryoutStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TryoutQuestionItem'
+        subtests:
+          type: array
+          description: Daftar subtest terurut sesuai order_index beserta jumlah soal yang memiliki label subtest yang sama.
+          items:
+            $ref: '#/components/schemas/TryoutSubtest'
+    TryoutAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TryoutAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TryoutQuestionsInput:
+      type: object
+      additionalProperties: false
+      required: [question_ids]
+      properties:
+        question_ids:
+          type: array
+          uniqueItems: true
+          description: Harus berupa permutasi persis dari seluruh soal milik tryout; tidak menambah atau melepas soal.
+          items:
+            type: integer
+            format: int64
+    QuestionOptionInput:
+      type: object
+      required: [label, content, is_correct, order_index]
+      properties:
+        label:
+          type: string
+        content:
+          type: string
+        is_correct:
+          type: boolean
+        order_index:
+          type: integer
+    QuestionInput:
+      type: object
+      description: Soal baru wajib dimiliki tepat satu tryout melalui tryout_id. Status yang dihilangkan berarti ready dan tetap memakai validasi lengkap. Status draft hanya melonggarkan keharusan kunci/opsi; subtest, tipe, stem, dan sanitasi konten tetap wajib; draft tidak boleh dibuat dalam tryout published.
+      additionalProperties: false
+      required: [tryout_id, subtest, type, stem]
+      properties:
+        tryout_id:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/QuestionStatus'
+          default: ready
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        stem:
+          type: string
+        explanation:
+          type: [string, 'null']
+        short_answer:
+          type: [string, 'null']
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOptionInput'
+    QuestionUpdate:
+      type: object
+      description: Presence-aware partial update. Omitted fields are preserved; nullable explanation and short_answer can be explicitly cleared. Supplied options replace the complete option set atomically. tryout_id dan order_index tidak dapat diubah (field tersebut ditolak). Setting status to ready validates the complete key/options before the update commits; tryout published tidak boleh berisi draft.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        status:
+          $ref: '#/components/schemas/QuestionStatus'
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        stem:
+          type: string
+        explanation:
+          type: [string, 'null']
+        short_answer:
+          type: [string, 'null']
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOptionInput'
+    QuestionOptionAdmin:
+      type: object
+      required: [id, label, content, is_correct, order_index]
+      properties:
+        id:
+          type: integer
+          format: int64
+        label:
+          type: string
+        content:
+          type: string
+        is_correct:
+          type: boolean
+        order_index:
+          type: integer
+    QuestionAdmin:
+      type: object
+      required: [id, tryout_id, order_index, subtest, type, status, stem, explanation, short_answer, options, created_by, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tryout_id:
+          type: integer
+          format: int64
+        order_index:
+          type: integer
+          minimum: 0
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        status:
+          $ref: '#/components/schemas/QuestionStatus'
+        stem:
+          type: string
+        explanation:
+          type: [string, 'null']
+        short_answer:
+          type: [string, 'null']
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOptionAdmin'
+        created_by:
+          type: [integer, 'null']
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    QuestionListItem:
+      type: object
+      required: [id, tryout_id, order_index, subtest, type, status, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tryout_id:
+          type: integer
+          format: int64
+        order_index:
+          type: integer
+          minimum: 0
+        subtest:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        status:
+          $ref: '#/components/schemas/QuestionStatus'
+        created_at:
+          type: string
+          format: date-time
+    QuestionAdminPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionAdmin'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    QuestionListPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionListItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    UploadResponse:
+      type: object
+      required: [url, filename, size, mime]
+      properties:
+        url:
+          type: string
+        filename:
+          type: string
+        size:
+          type: integer
+        mime:
+          type: string
+    AdminEntitlementGrant:
+      type: object
+      required: [user_id, package_id]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        package_id:
+          type: integer
+          format: int64
+    PaymentWebhook:
+      type: object
+      required: [id, provider, order_code, transaction_status, processed_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        provider:
+          type: string
+          description: Payment gateway (selalu `doku`).
+        order_code:
+          type: string
+        transaction_status:
+          type: [string, 'null']
+          description: Status transaksi DOKU (`PENDING`, `SUCCESS`, `FAILED`, `EXPIRED`, `REFUNDED`, `TIMEOUT`, `REDIRECT`).
+        processed_at:
+          type: string
+          format: date-time
+    AdminOrderDetail:
+      type: object
+      required: [id, order_code, status, amount, package, payment_token, payment_url, created_at, payment_expires_at, paid_at, entitlement, webhooks]
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        amount:
+          type: integer
+        package:
+          $ref: '#/components/schemas/OrderPackageRef'
+        payment_token:
+          type: [string, 'null']
+          description: Token pembayaran dari DOKU Checkout (`response.payment.token_id`).
+        payment_url:
+          type: [string, 'null']
+          description: URL halaman checkout DOKU (`response.payment.url`).
+        created_at:
+          type: string
+          format: date-time
+        payment_expires_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        entitlement:
+          anyOf:
+            - $ref: '#/components/schemas/Entitlement'
+            - type: 'null'
+        webhooks:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentWebhook'
+    AdminOrderPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    DokuWebhookPayload:
+      type: object
+      additionalProperties: true
+      properties:
+        order:
+          type: object
+          additionalProperties: true
+          properties:
+            invoice_number:
+              type: string
+            amount:
+              description: Nominal rupiah; DOKU dapat mengirim number maupun string desimal (mis. `25000` atau `"25000.00"`).
+              oneOf:
+                - type: number
+                - type: string
+        transaction:
+          type: object
+          additionalProperties: true
+          properties:
+            status:
+              type: string
+              description: Status DOKU — `PENDING`, `SUCCESS`, `FAILED`, `EXPIRED`, `REFUNDED`, `TIMEOUT`, `REDIRECT`.
+            date:
+              type: string
+            original_request_id:
+              type: string
+        service:
+          type: object
+          additionalProperties: true
+        channel:
+          type: object
+          additionalProperties: true
+    PdfJobStatus:
+      type: string
+      enum: [queued, running, succeeded, failed]
+    PdfJobSummary:
+      type: object
+      additionalProperties: false
+      required: [id, status, original_filename, stage, current, total, progress_message, error_code, error_message, created_at, started_at, finished_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/PdfJobStatus'
+        original_filename:
+          type: string
+        stage:
+          type: [string, 'null']
+        current:
+          type: [integer, 'null']
+        total:
+          type: [integer, 'null']
+        progress_message:
+          type: [string, 'null']
+        error_code:
+          type: [string, 'null']
+        error_message:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PdfJobSummaryPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PdfJobSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PdfJobAssetKind:
+      type: string
+      enum: [preview, figure, other]
+    PdfJobAsset:
+      type: object
+      required: [name, kind, mime, bytes, url]
+      properties:
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/PdfJobAssetKind'
+        mime:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        url:
+          type: string
+          description: URL terautentikasi admin untuk mengunduh aset dari bundle privat job.
+    PdfJobDetail:
+      type: object
+      additionalProperties: false
+      required: [id, status, original_filename, stage, current, total, progress_message, error_code, error_message, created_at, started_at, finished_at, updated_at, markdown, markdown_bytes, result_summary, assets]
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/PdfJobStatus'
+        original_filename:
+          type: string
+        stage:
+          type: [string, 'null']
+        current:
+          type: [integer, 'null']
+        total:
+          type: [integer, 'null']
+        progress_message:
+          type: [string, 'null']
+        error_code:
+          type: [string, 'null']
+        error_message:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        markdown:
+          type: [string, 'null']
+          description: Markdown terkini (hasil tool atau hasil edit admin); null bila job belum berhasil.
+        markdown_bytes:
+          type: integer
+          description: Panjang byte UTF-8 markdown terkini (0 bila null).
+        result_summary:
+          type: [object, 'null']
+          additionalProperties: true
+          description: Agregat aman dari review.json (hanya hitungan/metadata; tanpa konten soal, path, atau rahasia).
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PdfJobAsset'
+    PdfJobMarkdownUpdate:
+      type: object
+      additionalProperties: false
+      required: [markdown]
+      properties:
+        markdown:
+          type: string
+          description: Markdown lengkap pengganti; maksimal 1.000.000 byte UTF-8. Hanya boleh untuk job succeeded.
+    PdfToolSettingsSource:
+      type: string
+      enum: [database, env, none]
+      description: Sumber konfigurasi efektif. `database` = pengaturan tersimpan (override env), `env` = fallback env, `none` = belum ada konfigurasi.
+    PdfToolSettings:
+      type: object
+      additionalProperties: false
+      required: [base_url, model_name, api_key_set, configured, source, updated_at]
+      properties:
+        base_url:
+          type: string
+          description: Base URL vision provider efektif (string kosong bila belum diatur).
+        model_name:
+          type: string
+          description: Nama model vision efektif (string kosong bila belum diatur).
+        api_key_set:
+          type: boolean
+          description: True bila API key efektif tersedia (tersimpan di DB dan dapat didekripsi, atau fallback env). API key tidak pernah dikembalikan.
+        configured:
+          type: boolean
+          description: True bila base_url, model_name, dan API key efektif lengkap sehingga job dapat dibuat.
+        source:
+          $ref: '#/components/schemas/PdfToolSettingsSource'
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+          description: Waktu pembaruan pengaturan DB; null bila belum ada pengaturan tersimpan.
+    PdfToolSettingsUpdate:
+      type: object
+      additionalProperties: false
+      required: [base_url, model_name]
+      properties:
+        base_url:
+          type: string
+          description: Wajib URL HTTPS absolut (tanpa kredensial/query/fragment), maksimal 2048 karakter.
+        model_name:
+          type: string
+          description: Wajib non-kosong, maksimal 200 karakter.
+        api_key:
+          type: [string, 'null']
+          description: Opsional. Bila dihilangkan/kosong/null, API key tersimpan dipertahankan; pada penyimpanan pertama tanpa key tersimpan, fallback API key env dipakai bila ada, selain itu 422.
+    PdfToolTestCode:
+      type: string
+      enum: [CONNECTED, PROVIDER_AUTH_FAILED, PROVIDER_MODEL_NOT_FOUND, PROVIDER_RATE_LIMITED, PROVIDER_UNAVAILABLE, PROVIDER_UNREACHABLE, PROVIDER_INVALID_RESPONSE]
+      description: Kode hasil uji koneksi provider yang aman ditampilkan ke admin.
+    PdfToolSettingsTestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        base_url:
+          type: string
+          description: Opsional. Override Base URL HTTPS absolut untuk uji koneksi (tidak disimpan). Kosong/hilang = pakai nilai efektif DB/env.
+        model_name:
+          type: string
+          description: Opsional. Override nama model untuk uji koneksi (tidak disimpan). Kosong/hilang = pakai nilai efektif DB/env.
+        api_key:
+          type: [string, 'null']
+          description: Opsional. Override API key untuk uji koneksi (tidak disimpan). Kosong/hilang/null = pakai API key DB terdekripsi bila ada, selain itu fallback env.
+    PdfToolSettingsTestResult:
+      type: object
+      additionalProperties: false
+      required: [ok, code, message, latency_ms, model_name]
+      properties:
+        ok:
+          type: boolean
+          description: True hanya bila provider membalas HTTP 200 dengan JSON OpenAI-compatible yang valid.
+        code:
+          $ref: '#/components/schemas/PdfToolTestCode'
+        message:
+          type: string
+          description: Pesan aman berbahasa Indonesia; tidak pernah memuat API key atau body mentah provider.
+        latency_ms:
+          type: integer
+          description: Durasi uji koneksi dalam milidetik (>= 0).
+        model_name:
+          type: string
+          description: Nama model efektif yang diuji.
+paths:
+  /v1/lessons/categories:
+    get:
+      operationId: listLessonCategories
+      tags: [public, lessons]
+      summary: Daftar kategori lessons
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonCategoryList'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/lessons/categories/{category}/subtests:
+    parameters:
+      - $ref: '#/components/parameters/CategoryPath'
+    get:
+      operationId: listLessonSubtests
+      tags: [public, lessons]
+      summary: Daftar subtes dalam kategori
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonSubtestList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/lessons/{category}/{subtest}/chapters:
+    parameters:
+      - $ref: '#/components/parameters/CategoryPath'
+      - $ref: '#/components/parameters/SubtestPath'
+    get:
+      operationId: listLessonChapters
+      tags: [public, lessons]
+      summary: Daftar bab pada subtes (published)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonChapterSummaryList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/lessons/{category}/{subtest}/{chapter}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryPath'
+      - $ref: '#/components/parameters/SubtestPath'
+      - $ref: '#/components/parameters/ChapterPath'
+    get:
+      operationId: getLessonChapter
+      tags: [public, lessons]
+      summary: Detail bab materi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonChapterDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/kampus:
+    get:
+      operationId: listUniversities
+      tags: [public, universities]
+      summary: List kampus
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: province
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityPage'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/kampus/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/SlugPath'
+    get:
+      operationId: getUniversity
+      tags: [public, universities]
+      summary: Detail kampus + prodi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/blog:
+    get:
+      operationId: listBlogPosts
+      tags: [public, blog-reviews]
+      summary: List blog published
+      description: |
+        Hanya artikel dengan `status=published` dan `published_at` yang tidak lebih dari waktu
+        database saat request yang ditampilkan. `q` mencari substring tanpa membedakan kapital
+        pada title, slug, excerpt, dan content. Urutan `published_at` terbaru lalu `id` terbesar.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlogPostSummaryPage'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/blog/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/SlugPath'
+    get:
+      operationId: getBlogPost
+      tags: [public, blog-reviews]
+      summary: Detail blog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlogPostDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/shop/packages:
+    get:
+      operationId: listPackages
+      tags: [packages-upload]
+      summary: Katalog paket aktif
+      description: Hanya paket aktif. Diurutkan berdasarkan name ASC lalu id ASC.
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackagePage'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/shop/packages/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/SlugPath'
+    get:
+      operationId: getPackage
+      tags: [packages-upload]
+      summary: Detail paket + tryout di dalamnya
+      description: Hanya paket aktif. tryout_count dan tryouts hanya mencakup tryout published; refs diurutkan title ASC lalu id ASC.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/reviews:
+    get:
+      operationId: listReviews
+      tags: [public, blog-reviews]
+      summary: List review published
+      description: Urutan review terbaru berdasarkan `created_at` lalu `id`, keduanya menurun.
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewPage'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getReview
+      tags: [public, blog-reviews]
+      summary: Detail review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register user baru (role selalu user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login dan buat session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout dan hapus session
+      security:
+        - {}
+        - cookieAuth: []
+      responses:
+        '204':
+          description: Logged out
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: User yang sedang login
+      security:
+        - {}
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [auth]
+      summary: Verifikasi email dengan token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyEmailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/resend-verification:
+    post:
+      operationId: resendVerification
+      tags: [auth]
+      summary: Kirim ulang email verifikasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Minta link reset password (selalu 202 walau email tak terdaftar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      summary: Reset password dengan token sekali pakai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResetPasswordResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/auth/google/start:
+    get:
+      operationId: startGoogleOAuth
+      tags: [auth]
+      summary: Mulai login atau daftar dengan Google OAuth
+      description: |
+        Redirect 302 ke halaman persetujuan Google (authorization code + PKCE S256).
+        `next` harus berupa path internal (diawali `/`, bukan `//`, tanpa backslash/control
+        character); nilai tidak valid fallback ke `/dashboard`. State OAuth, PKCE
+        `code_verifier`, dan `next` disimpan di cookie HttpOnly berumur pendek
+        (Path=/v1/auth/google, SameSite=Lax, Max-Age=600, Secure di production).
+        URL Google membawa `code_challenge=base64url(sha256(code_verifier))` dan
+        `code_challenge_method=S256`. Bila `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+        atau `GOOGLE_REDIRECT_URL` belum dikonfigurasi, server redirect 302 ke
+        `${PUBLIC_BASE_URL}/login?google_error=not_configured`.
+      parameters:
+        - name: next
+          in: query
+          required: false
+          description: Path internal tujuan setelah login (default `/dashboard`)
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect ke Google atau ke halaman login dengan query `google_error` (not_configured)
+          headers:
+            Location:
+              description: URL tujuan redirect
+              schema:
+                type: string
+            Set-Cookie:
+              description: Cookie state/verifier/next OAuth (HttpOnly, SameSite=Lax, Path=/v1/auth/google) atau penghapusannya
+              schema:
+                type: string
+  /v1/auth/google/callback:
+    get:
+      operationId: googleOAuthCallback
+      tags: [auth]
+      summary: Callback Google OAuth dan buat session
+      description: |
+        Dipanggil oleh Google setelah user menyetujui atau menolak akses. Server memvalidasi
+        state cookie constant-time, menukar `code` + PKCE `code_verifier` cookie ke endpoint
+        token Google, mengambil userinfo (Bearer access token), lalu login/auto-link/create
+        user dan membuat session cookie `mahasigma_session`. Identitas utama adalah `sub`
+        Google (`google_sub` unik); auto-link akun existing yang belum tertaut hanya
+        diizinkan bila `email_verified = true` dan email domain Gmail/Googlemail
+        (`gmail.com`/`googlemail.com`) atau Google Workspace (`hd` non-empty di userinfo).
+        Akun existing non-Gmail/non-Workspace yang belum tertaut ditolak dengan
+        `email_not_supported` tanpa di-link; akun yang `google_sub`-nya sudah tertaut login
+        normal dengan email apa pun. Role, nama, dan password existing dipertahankan;
+        `email_verified_at` diisi bila null. User Google baru dibuat dengan role `user`,
+        aktif, dan email terverifikasi. Selalu redirect 302 ke frontend: sukses
+        `${PUBLIC_BASE_URL}/login?google=1&next=<encoded next>`; gagal
+        `${PUBLIC_BASE_URL}/login?google_error=<code>` dengan code `denied`, `state`,
+        `not_configured`, `oauth_failed`, `email_unverified`, `email_not_supported`, atau
+        `inactive`. Cookie state/verifier/next selalu dihapus dan tidak ada token/user data
+        yang ditaruh di URL.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          description: Error dari Google (mis. `access_denied`)
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect ke halaman login frontend dengan penanda sukses/gagal dan session cookie bila sukses
+          headers:
+            Location:
+              description: URL halaman login frontend
+              schema:
+                type: string
+            Set-Cookie:
+              description: Session `mahasigma_session` saat sukses dan/atau penghapusan cookie state/verifier/next OAuth
+              schema:
+                type: string
+  /v1/user/profile:
+    get:
+      operationId: getUserProfile
+      tags: [user, user-profile]
+      security:
+        - cookieAuth: []
+      summary: Profil user yang login
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateUserProfile
+      tags: [user, user-profile]
+      security:
+        - cookieAuth: []
+      summary: Edit nama profil
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/profile/password:
+    post:
+      operationId: changeUserPassword
+      tags: [user, user-profile]
+      security:
+        - cookieAuth: []
+      summary: Ganti password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/dashboard:
+    get:
+      operationId: getUserDashboard
+      tags: [user, f5]
+      security:
+        - cookieAuth: []
+      summary: Dashboard progres user
+      description: |
+        Ringkasan milik user saat ini. `attempts_total` menghitung semua attempt user; `best_score`
+        adalah skor maksimum attempt final (`submitted`/`expired`) atau null; `attempts` berisi
+        maksimal 5 attempt terbaru urut `started_at DESC, id DESC`; `active_entitlements` hanya
+        entitlement aktif urut `granted_at DESC, id DESC`; `subtest_scores` hanya dari attempt final
+        per subtest dengan `average_score = ROUND(AVG(skor subtest per attempt), 2)`,
+        `correct = SUM(correct)`, `total = SUM(total)`, urut subtest ASC.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/tryouts:
+    get:
+      operationId: listUserTryouts
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: List tryout published + status akses
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAccessList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/tryouts/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/SlugPath'
+    get:
+      operationId: getUserTryout
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Detail tryout + attempt aktif/riwayat
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts:
+    get:
+      operationId: listUserAttempts
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Riwayat attempt user (paginasi)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+        - name: tryout_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AttemptStatus'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptSummaryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/tryouts/{slug}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/SlugPath'
+    post:
+      operationId: startAttempt
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Mulai atau lanjutkan attempt in_progress
+      description: |
+        Semua route user memerlukan login dan verifikasi email. Attempt in_progress yang
+        sudah ada selalu di-resume dari snapshot immutable walau tryout di-unpublish,
+        entitlement berubah, katalog berubah, atau membership soal berubah. Attempt baru
+        memerlukan tryout published, minimal satu subtest terkonfigurasi, setiap subtest
+        memiliki minimal satu soal, semua soal ready dan label subtest soal terdaftar,
+        serta akses gratis atau entitlement aktif. Saat attempt baru dibuat, subtest
+        pertama langsung in_progress dan timer-nya mulai (durasi subtest + grace 30 detik);
+        subtest berikutnya tetap pending sampai eksplisit dimulai lewat
+        POST /v1/user/attempts/{attempt_id}/subtests/start. Tidak ada deadline global
+        yang berjalan di antara subtest (expires_at attempt = null).
+      responses:
+        '200':
+          description: Attempt in_progress yang sudah ada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptObject'
+        '201':
+          description: Attempt baru dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    get:
+      operationId: getAttempt
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: State attempt untuk resume
+      description: |
+        Saat in_progress berisi questions dari snapshot start (tanpa kunci) dan answers tersimpan.
+        Pada mode subtest, questions/answers hanya berisi subtest yang sedang in_progress; saat
+        jeda antar-subtest (current_subtest null) keduanya kosong. GET juga melakukan lazy expiry
+        dari jam server: jika subtest aktif melewati expires_at, subtest ditandai expired tanpa
+        memulai subtest berikutnya; attempt baru difinalisasi bila tidak ada subtest pending.
+        Saat final questions/answers kosong dan score terisi; lanjut ke /result dan /review.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/answers/{question_id}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+      - $ref: '#/components/parameters/QuestionIdPath'
+    patch:
+      operationId: saveAttemptAnswer
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Autosave jawaban (upsert idempotent)
+      description: |
+        Upsert idempotent. Bentuk answer per tipe (single_choice, multi_choice, true_false,
+        short_text) mengikuti tryout.md. Array kosong hanya sah untuk multi_choice dan dinilai
+        salah. Kunci jawaban tidak pernah dikirim di response. Hanya boleh untuk soal milik
+        subtest yang sedang in_progress dan selama now <= expires_at subtest (durasi + grace 30 detik).
+        Error 409: ATTEMPT_FINAL (attempt sudah selesai), ATTEMPT_EXPIRED (subtest terakhir habis
+        dan attempt telah difinalisasi expired), SUBTEST_EXPIRED (subtest aktif habis; subtest
+        berikutnya tetap pending), NO_ACTIVE_SUBTEST (jeda antar-subtest), atau
+        QUESTION_NOT_IN_ACTIVE_SUBTEST (soal dari subtest lain). Response menyertakan
+        current_subtest dan subtest_expires_at untuk sinkronisasi timer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerUpdateRequest'
+      responses:
+        '200':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerSaved'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    post:
+      operationId: submitAttempt
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Submit attempt (idempotent untuk attempt final)
+      description: |
+        Legacy (attempt tanpa snapshot subtest): finalisasi attempt in_progress menjadi submitted
+        atau expired lalu hitung skor. Mode subtest: submit tidak dapat melewati subtest yang
+        belum selesai; attempt in_progress dibalas 409 ATTEMPT_INCOMPLETE (selesaikan subtest
+        aktif lewat /subtests/finish lalu mulai subtest berikutnya lewat /subtests/start).
+        Attempt yang sudah final mengembalikan hasil yang sama (idempotent).
+      responses:
+        '200':
+          description: Hasil attempt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/subtests/finish:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    post:
+      operationId: finishAttemptSubtest
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Selesaikan subtest aktif lebih awal (atau tandai expired bila lewat deadline)
+      description: |
+        Hanya untuk attempt mode subtest milik user (attempt user lain 404). Bila subtest aktif
+        dan now <= expires_at (durasi + grace 30 detik), status menjadi completed dan ended_at diisi.
+        Bila now > expires_at, status menjadi expired. Bila masih ada subtest pending, attempt
+        tetap in_progress dengan current_subtest null dan questions/answers kosong; subtest
+        berikutnya TIDAK dimulai otomatis. Bila subtest terakhir selesai/expired, attempt
+        difinalisasi: status submitted jika semua completed, expired jika ada yang expired.
+        Idempotent: memanggil ulang saat tidak ada subtest aktif atau attempt sudah final
+        mengembalikan state saat ini (200) tanpa mengubah timer. Attempt legacy yang masih
+        in_progress dibalas 409 SUBTEST_NOT_SUPPORTED.
+      responses:
+        '200':
+          description: State attempt terbaru
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/subtests/start:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    post:
+      operationId: startAttemptSubtest
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Mulai subtest pending berikutnya (timer mulai di jam server)
+      description: |
+        Hanya dapat dipanggil saat tidak ada subtest in_progress. Server melakukan lazy expiry
+        lebih dulu (subtest aktif yang lewat deadline ditandai expired), lalu memulai subtest
+        pending dengan order_index terkecil berikutnya: status in_progress, started_at = jam
+        server saat request, expires_at = started_at + durasi + grace 30 detik. Subtest tidak
+        pernah dilompati dan subtest selesai/expired tidak dapat diulang. Bila sudah ada subtest
+        in_progress, endpoint idempotent (200) dan TIDAK mereset timer. Attempt final dibalas
+        409 ATTEMPT_FINAL. Attempt legacy dibalas 409 SUBTEST_NOT_SUPPORTED. Response berisi
+        questions/answers subtest yang baru aktif.
+      responses:
+        '200':
+          description: State attempt terbaru
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/result:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    get:
+      operationId: getAttemptResult
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Hasil attempt (tanpa kunci jawaban)
+      description: |
+        score_breakdown = map subtest -> {score, correct, total, weight} plus "_total": number.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/attempts/{attempt_id}/review:
+    parameters:
+      - $ref: '#/components/parameters/AttemptIdPath'
+    get:
+      operationId: getAttemptReview
+      tags: [user, f4]
+      security:
+        - cookieAuth: []
+      summary: Pembahasan attempt (setelah final)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptReview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/orders:
+    post:
+      operationId: createOrder
+      tags: [user, f5]
+      security:
+        - cookieAuth: []
+      summary: Buat order paket (DOKU Checkout)
+      description: |
+        Harga selalu dari DB. Order baru (201) disimpan pending SEBELUM memanggil DOKU; order pending
+        lama milik user untuk paket yang sama dengan `payment_expires_at > now()` dikembalikan (200).
+        Bila order pending belum punya `payment_url` tetapi sudah menyimpan request DOKU, order
+        dipakai ulang dan DOKU dipanggil lagi dengan Request-Id + raw body yang sama persis. Order
+        pending harus punya `payment_expires_at > now()` untuk dipakai ulang; yang sudah lewat
+        di-lazy-expire menjadi `expired`. 409 SUDAH_PUNYA_PAKET bila sudah punya entitlement aktif;
+        404 bila paket tidak ada/nonaktif;
+        422 VALIDATION_ERROR bila body tidak valid atau paket aktif berharga <= 0. Respons DOKU 4xx
+        (selain 409 replay) menandai order `failed`; timeout/5xx/error jaringan dianggap ambigu dan
+        mempertahankan order `pending` beserta data request tersimpan untuk retry; 409 diperlakukan
+        sebagai replay sukses
+        bila berisi token/url; 200/409 tanpa token/url dianggap gateway error dan order tetap pending.
+        Semua kegagalan gateway (termasuk kredensial DOKU belum dikonfigurasi) -> 502
+        PAYMENT_GATEWAY_ERROR. Response berisi `payment_token` dan `payment_url` untuk halaman
+        checkout DOKU.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '200':
+          description: Order pending lama dikembalikan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '201':
+          description: Order baru dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/PaymentGatewayError'
+    get:
+      operationId: listUserOrders
+      tags: [user, f5]
+      security:
+        - cookieAuth: []
+      summary: List order milik user (tanpa payment_token/payment_url)
+      description: |
+        Hanya order milik user, urut `created_at DESC, id DESC`. Order pending milik user yang
+        `payment_expires_at <= now()` di-lazy-expire menjadi `expired` sebelum dibaca. Response
+        `OrderSummary` tidak pernah memuat `payment_token`/`payment_url`.
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/orders/{order_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdPath'
+    get:
+      operationId: getUserOrder
+      tags: [user, f5]
+      security:
+        - cookieAuth: []
+      summary: Detail order milik user + entitlement
+      description: |
+        Hanya order milik user (selain itu 404). Order pending user yang lewat
+        `payment_expires_at` di-lazy-expire sebelum dibaca. `entitlement` diambil dari relasi
+        `order_id` dan nullable.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/user/orders/{order_id}/sync:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdPath'
+    post:
+      operationId: syncUserOrder
+      tags: [user, f5]
+      security:
+        - cookieAuth: []
+      summary: Sinkronkan status order ke DOKU (polling webhook telat)
+      description: |
+        Order milik user (selain itu 404). Order `paid`/`failed`/`canceled` dikembalikan apa adanya
+        tanpa memanggil DOKU. Order `pending` atau `expired` dicek ke API DOKU
+        (`GET /orders/v1/status/{invoice_number}`); bila `last_status_checked_at` masih dalam 60
+        detik dari `now()` database, OrderDetail saat ini dikembalikan tanpa memanggil DOKU. Setelah
+        cek sukses, `last_status_checked_at = now()` disimpan walau tidak ada transisi (termasuk
+        non-final, 404, atau amount tidak cocok). `SUCCESS` dengan amount cocok mengubah `pending`
+        maupun `expired` menjadi `paid` + entitlement; `EXPIRED` hanya mengubah `pending` menjadi
+        `expired`; status lain diabaikan; amount diparse toleran (number/string desimal). Kegagalan
+        gateway/jaringan (termasuk kredensial belum dikonfigurasi) -> 502 PAYMENT_GATEWAY_ERROR
+        tanpa mengubah status order. 200 dengan OrderDetail terbaru pada kasus lain.
+      responses:
+        '200':
+          description: Order terbaru + entitlement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/PaymentGatewayError'
+  /v1/admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: Ringkasan statistik admin
+      description: |
+        `pending_orders` dihitung setelah lazy-expire order pending yang lewat
+        `payment_expires_at`; `revenue_total` = SUM(amount) order `paid` (0 bila tidak ada).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [admin, admin-users]
+      security:
+        - cookieAuth: []
+      summary: List user (paginasi)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummaryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminUser
+      tags: [admin, admin-users]
+      security:
+        - cookieAuth: []
+      summary: Detail user
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminUser
+      tags: [admin, admin-users]
+      security:
+        - cookieAuth: []
+      summary: Edit role/status aktif user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/subtests:
+    get:
+      operationId: listAdminSubtests
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: List subtes (paginasi)
+      parameters:
+        - name: category_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonSubtestAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminSubtest
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Buat subtes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonSubtestInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonSubtestAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/subtests/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminSubtest
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Detail subtes
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonSubtestAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminSubtest
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Edit subtes (partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonSubtestUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonSubtestAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminSubtest
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Hapus subtes (409 bila masih punya chapter)
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/lesson-categories:
+    get:
+      operationId: listAdminLessonCategories
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: List kategori lessons (paginasi)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonCategoryAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminLessonCategory
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Buat kategori lessons
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonCategoryInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonCategoryAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/lesson-categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminLessonCategory
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Detail kategori lessons
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonCategoryAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminLessonCategory
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Edit kategori lessons (partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonCategoryUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonCategoryAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminLessonCategory
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Hapus kategori lessons (409 bila masih punya subtes)
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/chapters:
+    get:
+      operationId: listAdminChapters
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: List chapter (paginasi)
+      parameters:
+        - name: subtest_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminChapter
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Buat chapter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChapterInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/chapters/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminChapter
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Detail chapter
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminChapter
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Edit chapter (partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChapterUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminChapter
+      tags: [admin, lessons]
+      security:
+        - cookieAuth: []
+      summary: Hapus chapter
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/universities:
+    get:
+      operationId: listAdminUniversities
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: List kampus (paginasi)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminUniversity
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Buat kampus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UniversityInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/universities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminUniversity
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Detail kampus + majors
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminUniversity
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Edit kampus (partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UniversityUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminUniversity
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Hapus kampus (majors ikut cascade)
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/universities/{id}/majors:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      operationId: createAdminMajor
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Tambah major ke kampus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MajorInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MajorAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/majors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      operationId: updateAdminMajor
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Edit major (partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MajorUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MajorAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminMajor
+      tags: [admin, universities]
+      security:
+        - cookieAuth: []
+      summary: Hapus major
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/posts:
+    get:
+      operationId: listAdminPosts
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: List blog post (paginasi)
+      description: |
+        `q` mencari substring tanpa membedakan kapital pada title, slug, excerpt, dan content.
+        Hasil terbaru diurutkan berdasarkan `created_at` lalu `id`, keduanya menurun.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PostStatus'
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminPost
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Buat blog post
+      description: |
+        `author_id` selalu diambil dari admin yang sedang login. Jika status published dan
+        `published_at` tidak dikirim atau null, server mengisinya dengan waktu sekarang GMT+7.
+        Waktu di masa depan menjadwalkan artikel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/posts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminPost
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Detail blog post
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminPost
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Edit blog post (partial)
+      description: |
+        Field yang tidak dikirim tidak berubah; null menghapus excerpt, cover_image_url, atau
+        published_at. Mengubah status menjadi published saat published_at tersimpan null tidak
+        menerbitkan artikel sampai tanggal publikasi diberikan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminPost
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Hapus blog post
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/reviews:
+    get:
+      operationId: listAdminReviews
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: List review (paginasi)
+      description: Hasil terbaru diurutkan berdasarkan `created_at` lalu `id`, keduanya menurun.
+      parameters:
+        - name: is_published
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminReview
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Buat review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      operationId: updateAdminReview
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Edit review (partial)
+      description: Field yang tidak dikirim tidak berubah; null menghapus user_id atau author_school.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminReview
+      tags: [admin, blog-reviews]
+      security:
+        - cookieAuth: []
+      summary: Hapus review
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/packages:
+    get:
+      operationId: listAdminPackages
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: List paket (paginasi)
+      description: Semua status tersedia jika filter status tidak dikirim. Urutan name ASC lalu id ASC.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PackageStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminPackage
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Buat paket
+      description: original_price harus null atau >= price.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/packages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminPackage
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Detail paket + tryout
+      description: Tryout mencakup semua status dan diurutkan title ASC lalu id ASC.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminPackage
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Edit paket (partial)
+      description: Field yang tidak dikirim tetap. Nullable description/original_price/cover_image_url dapat dikirim null untuk menghapus nilainya. original_price harus null atau >= price akhir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminPackage
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Hapus paket (409 bila masih direferensi order/entitlement)
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/packages/{id}/tryouts:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    put:
+      operationId: setAdminPackageTryouts
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Ganti set tryout dalam paket
+      description: Seluruh relasi diganti secara atomik. Urutan tryout_ids diabaikan; response diurutkan title ASC lalu id ASC. ID duplikat atau tidak dikenal menghasilkan 422. Array kosong menghapus semua relasi. Tryout draft boleh dipilih.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageTryoutsInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/tryouts:
+    get:
+      operationId: listAdminTryouts
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: List tryout (paginasi)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TryoutStatus'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdminPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminTryout
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Buat tryout (draft)
+      description: |
+        Tryout baru selalu draft; status published pada create ditolak 422 karena subtest dan
+        soal belum dikonfigurasi. duration_minutes opsional untuk kompatibilitas lama: bila
+        dihilangkan, draft baru disimpan dengan duration_minutes = 0 (belum diatur). Setelah
+        daftar subtest diatur lewat PUT /v1/admin/tryouts/{id}/subtests, duration_minutes
+        disinkronkan menjadi total durasi subtest. Nilai duration_minutes negatif atau di atas
+        2147483647 ditolak 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TryoutInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/tryouts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminTryout
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Detail tryout + daftar subtest & soal terurut
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminTryout
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Edit tryout (partial)
+      description: |
+        duration_minutes hanya boleh diubah bila tryout belum memiliki subtest (0 diperbolehkan
+        untuk draft); bila sudah memiliki subtest, server membalas 422 karena nilai diturunkan
+        dari total durasi subtest dan UI tidak mengirim field ini. Perubahan status ke published
+        wajib memenuhi gate: minimal satu subtest, minimal satu soal ready, semua soal ready,
+        setiap subtest memiliki minimal satu soal, dan label subtest setiap soal terdaftar pada
+        konfigurasi subtest tryout. Saat gate terpenuhi, duration_minutes dihitung ulang dari
+        jumlah durasi subtest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TryoutUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminTryout
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Hapus tryout (409 bila masih direferensi attempt)
+      description: Tryout yang memiliki attempt tetap dipertahankan untuk histori; membership dan package references tidak menghapus attempt.
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/tryouts/{id}/questions:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    put:
+      operationId: setAdminTryoutQuestions
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Urutkan ulang soal milik tryout (reorder-only)
+      description: Hanya mengubah urutan soal yang sudah dimiliki tryout. question_ids harus berupa permutasi persis dari seluruh soal milik tryout; ID duplikat, kurang, lebih, atau milik tryout lain dibalas 422. Operasi tidak menambah atau melepas soal. Draft tryout kosong boleh dikirim array kosong; published tryout tidak boleh kosong.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TryoutQuestionsInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/tryouts/{id}/subtests:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    put:
+      operationId: setAdminTryoutSubtests
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Ganti seluruh daftar subtest terurut milik tryout (khusus draft)
+      description: |
+        Mengganti konfigurasi subtest tryout secara atomik di bawah row lock tryout.
+        Body strict hanya {subtests:[{name,duration_minutes}, ...]}; urutan array menjadi
+        order_index (0..n-1). Nama di-trim, wajib tidak kosong, unik (case-sensitive) dan
+        maksimal 100 karakter; duration_minutes integer >= 1; total durasi <= 2147483647;
+        maksimal 50 subtest. Bila daftar tidak kosong, tryouts.duration_minutes diset ke
+        total durasi subtest. Array kosong diperbolehkan hanya pada draft: menghapus daftar
+        subtest dan mempertahankan duration_minutes draft saat ini. Tryout published dibalas
+        409 TRYOUT_PUBLISHED (ubah ke draft dahulu). Mengganti daftar tidak menghapus atau
+        mengubah label subtest soal yang sudah ada; draft boleh sementara tidak konsisten,
+        namun publish akan menolak soal dengan subtest yang tidak terdaftar atau subtest tanpa
+        soal. Attempt yang sudah berjalan memakai snapshot attempt_subtests sendiri.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TryoutSubtestsInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryoutAdminDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/questions:
+    get:
+      operationId: listAdminQuestions
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: List soal milik satu tryout (paginasi)
+      description: tryout_id wajib diisi; tidak ada daftar bank soal global. Hasil dibatasi pada soal milik tryout tersebut dan diurutkan order_index ASC lalu id ASC. Filter status/type/subtest/q dan paginasi tetap berlaku. tryout_id yang tidak ada menghasilkan daftar kosong.
+      parameters:
+        - name: tryout_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: subtest
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/QuestionType'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/QuestionStatus'
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionListPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminQuestion
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Buat soal atau draft dalam tryout (admin)
+      description: tryout_id wajib menunjuk tryout yang ada; soal baru ditempatkan di urutan terakhir tryout tersebut. Label subtest soal wajib persis sama dengan salah satu subtest yang terdaftar pada tryout (422 bila tidak terdaftar). tryout_id tidak valid atau tidak dikenal dibalas 422. Draft hanya boleh dibuat dalam tryout draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/questions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminQuestion
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Detail soal + opsi + kunci
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateAdminQuestion
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Edit soal (partial)
+      description: tryout_id dan order_index tidak dapat diubah melalui PATCH dan ditolak sebagai field tidak dikenal. Subtest soal wajib terdaftar pada konfigurasi subtest tryout. Tryout published tidak boleh berisi draft dan perpindahan subtest tidak boleh mengosongkan subtest asal; perubahan konten soal ready pada tryout published tetap boleh selama validasi soal terpenuhi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteAdminQuestion
+      tags: [admin, f4]
+      security:
+        - cookieAuth: []
+      summary: Hapus soal milik tryout
+      description: Draft tryout boleh menghapus soal terakhir. Published tryout tidak boleh kosong atau berisi draft setelah penghapusan (422). Snapshot attempt tidak mereferensikan soal sumber sehingga histori attempt tetap aman.
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/uploads:
+    post:
+      operationId: uploadAdminFile
+      tags: [packages-upload]
+      security:
+        - cookieAuth: []
+      summary: Upload gambar (multipart field file, maksimal 5 MiB, JPEG/PNG/WebP)
+      description: Tipe gambar dikenali dari isi file. Nama file dibuat server; nama file dari client tidak digunakan.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Maksimal 5 MiB (5*1024*1024 byte); isi harus JPEG, PNG, atau WebP.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/pdf-tools/jobs:
+    post:
+      operationId: createPdfToolJob
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Unggah PDF dan buat job konversi Markdown (admin)
+      description: |
+        multipart/form-data dengan tepat satu field `file` berisi PDF yang diawali `%PDF-`.
+        Isi berkas maksimal 32 MiB; body request dibatasi 32 MiB + overhead multipart.
+        Berkas > 32 MiB -> 413 `PDF_TOO_LARGE`; body/overhead melebihi batas -> 413
+        `PAYLOAD_TOO_LARGE`; field hilang/ganda, multipart rusak, atau isi bukan PDF ->
+        422 `VALIDATION_ERROR` (field `file`). Nama berkas dari client hanya menjadi nama
+        tampilan yang disanitasi (bukan path). Job disimpan berstatus `queued` dan diproses
+        worker latar belakang. Bila fitur nonaktif -> 503 `PDF_TOOLS_UNAVAILABLE`. Bila konfigurasi
+        provider vision efektif belum lengkap (DB maupun env) -> 409 `PROVIDER_NOT_CONFIGURED`;
+        bila API key tersimpan tidak dapat didekripsi -> 409 `PROVIDER_KEY_UNREADABLE`; job tidak
+        di-enqueue.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF maksimal 32 MiB (isi harus diawali `%PDF-`); ekstensi/nama tidak dipercaya.
+      responses:
+        '201':
+          description: Job dibuat dengan status queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfJobSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      operationId: listPdfToolJobs
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Daftar job PDF tools terbaru (admin, paginasi)
+      description: |
+        Urut `created_at DESC, id DESC`. Baris daftar ringan tanpa markdown, ringkasan hasil,
+        atau daftar aset. Default `per_page=50`, maksimum 100; `page`/`per_page` di luar rentang
+        -> 422 VALIDATION_ERROR.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - name: per_page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Halaman job terbaru
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfJobSummaryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/jobs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getPdfToolJob
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Detail job PDF tools + markdown terkini + aset (admin)
+      responses:
+        '200':
+          description: Detail job
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfJobDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      operationId: deletePdfToolJob
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Hapus job terminal PDF tools beserta direktorinya (admin)
+      description: |
+        Hanya job berstatus `succeeded` atau `failed`. Job `queued`/`running` -> 409 JOB_ACTIVE.
+        Menghapus baris database dan seluruh direktori privat job.
+      responses:
+        '204':
+          description: Job dihapus
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/jobs/{id}/markdown:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    put:
+      operationId: updatePdfToolJobMarkdown
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Simpan markdown terkini job PDF tools (admin)
+      description: |
+        Body JSON ketat `{"markdown": string}` (field lain ditolak). Hanya untuk job `succeeded`;
+        status lain -> 409 JOB_NOT_EDITABLE. Panjang UTF-8 markdown maksimal 1.000.000 byte
+        (lebih dari batas -> 422 MARKDOWN_TOO_LARGE). Markdown tidak divalidasi sintaksnya oleh backend.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PdfJobMarkdownUpdate'
+      responses:
+        '200':
+          description: Detail job setelah markdown diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfJobDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          description: VALIDATION_ERROR atau MARKDOWN_TOO_LARGE (ErrorResponse)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/jobs/{id}/download:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: downloadPdfToolJobZip
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Unduh ZIP impor siap pakai dari markdown terkini (admin)
+      description: |
+        ZIP kompatibel importer: `questions.md` di root + `figure/<basename>` hanya untuk gambar
+        yang dirujuk markdown terkini (tanpa README/review/aset tak terpakai). Batas importer
+        ditegakkan (markdown <= 1.000.000 byte, tiap gambar <= 5 MiB, maks 200 gambar, total
+        ekstrak <= 64 MiB, arsip <= 32 MiB). Pelanggaran -> 422 dengan kode
+        MARKDOWN_TOO_LARGE, ASSET_REFERENCE_INVALID, ASSET_MISSING, atau EXPORT_TOO_LARGE.
+        Job belum berhasil -> 409 JOB_NOT_READY.
+      responses:
+        '200':
+          description: Arsip ZIP impor
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: Masalah ekspor yang dapat diperbaiki (ErrorResponse)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/jobs/{id}/assets/{filename}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/PdfAssetFilenamePath'
+    get:
+      operationId: getPdfToolJobAsset
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Unduh satu aset gambar privat dari bundle job (admin)
+      description: |
+        Hanya berkas reguler di `<job>/bundle/assets` dengan nama aman dan ekstensi
+        png/jpg/jpeg/webp; path traversal, symlink, dan tipe lain -> 404. Response memakai
+        `Cache-Control: private, no-store` dan `X-Content-Type-Options: nosniff`.
+      responses:
+        '200':
+          description: Isi aset gambar
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/settings:
+    get:
+      operationId: getPdfToolSettings
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Konfigurasi provider vision efektif PDF tools (admin, ter-mask)
+      description: |
+        Mengembalikan metadata pengaturan provider vision efektif tanpa pernah mengembalikan API key
+        atau ciphertext-nya. Pengaturan database (bila ada) meng-override fallback env
+        `PDF_TOOLS_VISION_*`. Bila API key tersimpan tidak dapat didekripsi (mis. `SESSION_SECRET`
+        berubah), response tetap 200 dengan `configured=false` dan `api_key_set=false` sehingga admin
+        dapat menyimpan ulang key. Endpoint hanya tersedia bila fitur PDF tools diaktifkan
+        (`PDF_TOOLS_ENABLED=true`); bila nonaktif -> 503 `PDF_TOOLS_UNAVAILABLE`.
+      responses:
+        '200':
+          description: Metadata pengaturan provider efektif (ter-mask)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfToolSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      operationId: updatePdfToolSettings
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Simpan konfigurasi provider vision PDF tools (admin)
+      description: |
+        Body JSON ketat `{base_url, model_name, api_key?}` (field lain ditolak). `base_url` wajib
+        URL HTTPS absolut tanpa kredensial/query/fragment; `model_name` wajib non-kosong; `api_key`
+        opsional (bila dihilangkan/kosong/null, key tersimpan dipertahankan; penyimpanan pertama
+        memakai fallback API key env bila ada, selain itu 422). API key dienkripsi AES-GCM dengan key
+        turunan `SESSION_SECRET` sebelum disimpan; plaintext tidak pernah disimpan, di-log, atau
+        dikembalikan. Tidak ada pengecekan konektivitas provider. Pelanggaran validasi -> 422
+        `VALIDATION_ERROR` dengan `details[0].field` = `base_url` | `model_name` | `api_key`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PdfToolSettingsUpdate'
+      responses:
+        '200':
+          description: Metadata pengaturan provider efektif setelah disimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfToolSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          description: VALIDATION_ERROR (ErrorResponse dengan details field)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/pdf-tools/settings/test:
+    post:
+      operationId: testPdfToolSettings
+      tags: [admin, pdf-tools]
+      security:
+        - cookieAuth: []
+      summary: Uji koneksi provider vision PDF tools (admin, tanpa menyimpan)
+      description: |
+        Body JSON ketat dan seluruh field opsional: `{base_url?, model_name?, api_key?}` (field lain
+        ditolak; `api_key` boleh string atau null). Field kosong/hilang memakai konfigurasi efektif:
+        pengaturan DB (bila ada) meng-override fallback env. Override yang diberikan divalidasi
+        seperti `PUT /v1/admin/pdf-tools/settings` (Base URL HTTPS absolut tanpa kredensial/query/
+        fragment; model non-kosong). Tidak ada data yang disimpan/diubah. Bila Base URL, model, atau
+        API key efektif tidak ada/tidak valid (termasuk API key DB yang tidak dapat didekripsi tanpa
+        override `api_key`) -> 422 VALIDATION_ERROR dengan `details[0].field` =
+        `base_url` | `model_name` | `api_key` (cek berurutan). Pengecekan melakukan satu request
+        `POST {base_url}/chat/completions` (model efektif, prompt "Reply only: OK", max_tokens 256,
+        temperature 0, timeout 20 dtk, verifikasi TLS aktif, redirect tidak diikuti). Hasil provider
+        selalu 200 JSON `PdfToolSettingsTestResult` (ok true/false) dengan pesan tetap yang aman;
+        body/error mentah provider dan API key tidak pernah dikembalikan atau di-log.
+        Mapping: HTTP 200 JSON valid -> ok true `CONNECTED` (konten kosong tetap `CONNECTED` dengan
+        pesan khusus); 200 JSON invalid -> `PROVIDER_INVALID_RESPONSE`; 401/403 ->
+        `PROVIDER_AUTH_FAILED`; 404 -> `PROVIDER_MODEL_NOT_FOUND`; 429 -> `PROVIDER_RATE_LIMITED`;
+        5xx -> `PROVIDER_UNAVAILABLE`; error jaringan/DNS/timeout/TLS/redirect -> `PROVIDER_UNREACHABLE`;
+        status lain (termasuk 2xx non-200/4xx lain) -> `PROVIDER_INVALID_RESPONSE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PdfToolSettingsTestRequest'
+      responses:
+        '200':
+          description: Hasil uji koneksi (ok true atau ok false dengan kode aman)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfToolSettingsTestResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          description: VALIDATION_ERROR (konfigurasi/override tidak valid; ErrorResponse dengan details field)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/orders:
+    get:
+      operationId: listAdminOrders
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: List semua order (paginasi)
+      description: |
+        Lazy-expire order pending yang lewat `payment_expires_at` sebelum count/list. Filter
+        `status` (enum), `user_id`, `package_id`, dan `q` (trim; substring case-insensitive pada
+        `order_code`, wildcard `%`/`_` di-escape). Urut `created_at DESC, id DESC`. Response
+        `OrderSummary` tanpa `payment_token`/`payment_url`.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: package_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      operationId: getAdminOrder
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: Detail order + entitlement + riwayat webhook
+      description: |
+        Lazy-expire order pending sebelum dibaca. `webhooks` urut `created_at ASC, id ASC` tanpa
+        `raw_body`. `payment_token`/`payment_url` hanya muncul di detail admin ini dan detail milik user.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/entitlements:
+    get:
+      operationId: listAdminEntitlements
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: List entitlement (paginasi)
+      description: |
+        `active_only=true` hanya entitlement dengan `revoked_at IS NULL` dan (`expires_at IS NULL`
+        atau `expires_at > now()`); false/absent mengembalikan semua. Urut `granted_at DESC, id DESC`.
+      parameters:
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: package_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: active_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PerPageQuery'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntitlementPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: grantAdminEntitlement
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: Grant entitlement manual (order_id null)
+      description: |
+        Paket dengan status apa pun diizinkan untuk kompensasi manual. `order_id = null`,
+        `granted_at = now()`, `expires_at = granted_at + packages.duration_days` (0 = lifetime/null).
+        404 bila user atau paket tidak ada; 409 CONFLICT bila user sudah punya entitlement aktif
+        untuk paket yang sama.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminEntitlementGrant'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entitlement'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/admin/entitlements/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    delete:
+      operationId: revokeAdminEntitlement
+      tags: [admin, f5]
+      security:
+        - cookieAuth: []
+      summary: Revoke entitlement (set revoked_at, bukan hapus row)
+      description: |
+        Set `revoked_at = COALESCE(revoked_at, now())`: idempotent, nilai revoke pertama
+        dipertahankan. 404 bila tidak ada. Tidak menghentikan attempt yang sudah berjalan.
+      responses:
+        '204':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /webhooks/doku:
+    post:
+      operationId: dokuWebhook
+      tags: [webhook, f5]
+      summary: Webhook DOKU (tanpa session)
+      description: |
+        Tanpa session, di luar `/v1`. Baca raw body (maks 2 MiB) sebelum decode lalu verifikasi
+        Signature HMAC-SHA256 SEBELUM menulis DB: Client-Id harus non-empty dan sama dengan
+        Client ID DOKU terkonfigurasi; Request-Id/Request-Timestamp/Signature wajib ada; 5 baris
+        komponen `Client-Id`, `Request-Id`, `Request-Timestamp`, `Request-Target: /webhooks/doku`,
+        `Digest: base64(sha256(raw body))` tanpa trailing newline, HMAC pakai Secret Key DOKU terkonfigurasi.
+        Signature/header tidak valid, kredensial belum dikonfigurasi, body terlalu besar, JSON tidak
+        valid, atau `order.invoice_number` kosong -> 200 `{received:false}` tanpa mutasi DB. Setelah
+        signature valid, JSON diparse non-strict (field tak dikenal diizinkan) dan raw body disimpan
+        ke `payment_webhooks` SEBELUM transisi order; `order_code` tak dikenal tetap tersimpan dan
+        dibalas 200 `{received:true}`. Webhook TIDAK memanggil Check Status secara sinkron.
+        `order.amount` diparse toleran (number/string desimal) dan harus cocok numerik dengan
+        `orders.amount`; missing/non-numerik/mismatch -> tanpa transisi, 200 `{received:true}`.
+        Mapping: `SUCCESS` -> `paid` dari `pending` atau `expired` (paid_at diisi bila null,
+        entitlement dibuat idempotent dalam transaksi yang sama); `EXPIRED` -> `expired` hanya dari
+        `pending`; `FAILED` khusus Checkout diabaikan (tetap pending); REFUNDED/PENDING/TIMEOUT/
+        REDIRECT/unknown diabaikan; `paid`/`failed`/`canceled` tidak pernah regresi. Duplikat
+        menambah baris log tetapi tidak menggandakan entitlement atau mengubah `paid_at`. 500 hanya
+        untuk error DB/internal agar DOKU retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DokuWebhookPayload'
+      responses:
+        '200':
+          description: Diterima
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [health]
+      summary: Health check (ping DB)
+      responses:
+        '200':
+          description: Sehat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: Degraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'

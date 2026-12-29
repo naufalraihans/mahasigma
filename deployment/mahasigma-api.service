@@ -1,0 +1,22 @@
+[Unit]
+Description=Mahasigma API (Go)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=mahasigma
+Group=mahasigma
+WorkingDirectory=/srv
+EnvironmentFile=/root/mahasigma/api.env
+ExecStart=/usr/local/bin/mahasigma-api
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/srv/uploads
+
+[Install]
+WantedBy=multi-user.target
